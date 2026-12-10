@@ -1,0 +1,9 @@
+week_start,segment,day0,range1_users,range2_users,range3_users,activated_users,range1_pct,range2_pct,range3_pct,activation_pct
+2024-04-01,not_participated,34,6,2,2,2,17.647058823529413,5.882352941176471,5.882352941176471,5.882352941176471
+2024-04-01,participated,4,3,2,2,1,75.0,50.0,50.0,25.0
+2024-04-08,not_participated,0,0,0,0,0,,,,
+2024-04-08,participated,1,1,0,0,1,100.0,0.0,0.0,100.0
+2024-04-15,not_participated,1,1,0,0,1,100.0,0.0,0.0,100.0
+2024-04-15,participated,0,0,0,0,0,,,,
+2024-04-22,not_participated,1,0,0,1,0,0.0,0.0,100.0,0.0
+2024-04-22,participated,0,0,0,0,0,,,,

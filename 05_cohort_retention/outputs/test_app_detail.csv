@@ -1,0 +1,7 @@
+week_start,segment,app_id,content_id,download_users
+2024-04-01,not_participated,,,1
+2024-04-01,not_participated,app_a,demo_item,1
+2024-04-01,participated,app_a,,1
+2024-04-01,participated,app_b,,1
+2024-04-08,participated,app_a,,1
+2024-04-15,not_participated,app_a,,1

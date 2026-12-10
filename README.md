@@ -77,6 +77,22 @@ SQL과 Python을 활용한 사용자 행동 분석, A/B Test, KPI 설계, 데이
 
 ---
 
+### 05. 📈 온보딩 코호트 리텐션 및 Activation 분석
+
+`SQL` `Amazon Athena` `Cohort Analysis` `Range Retention` `Activation`
+
+온보딩 콘텐츠 참여 여부에 따라 주차별 코호트의 재방문과 첫 방문일 다운로드를 비교한 프로젝트입니다.
+
+- 주차별 코호트와 사용자별 첫 방문일 **D0** 정의
+- 고객사가 요청한 D7 Range Retention에 **D8~D14 / D15~D21** 관측 구간 추가 제안
+- **D0 다운로드 기반 Activation** 지표 설계
+- Athena SQL로 참여군과 미참여군의 지표를 집계하고 결과를 고객사에 전달
+- 공개용 SQL과 가상 로그로 집계 흐름 재구현 및 검증
+
+### 🔗 [프로젝트 상세 보기](./05_cohort_retention/)
+
+---
+
 ## 🔐 Data & Security
 
 본 저장소의 프로젝트는 실제 실무 경험을 기반으로 작성했으며,  
