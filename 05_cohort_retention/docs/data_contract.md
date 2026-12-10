@@ -1,166 +1,264 @@
 
-# Data Contract & Execution Guide
+# 📋 Data Contract & Execution Guide
 
-This document defines the fictional input schema, metric calculation rules, SQL execution sequence, and validation procedures for the onboarding cohort analysis.
+온보딩 사용자 코호트 분석에 필요한 입력 데이터 구조, 지표별 집계 기준 및 SQL 실행 순서를 정리한 문서입니다.
 
-The SQL and test fixtures were newly implemented for public demonstration. They are not the original production queries or actual service data.
+공개용 SQL은 실제 업무에서 수행한 분석 방법론을 기반으로 새롭게 작성했으며, 실제 회사 데이터와 내부 SQL은 포함하지 않습니다.
 
 ---
 
-## 1. Input Tables
+## 📌 1. Input Tables
 
-### Fictional Schema
+### Schema Definition
 
-| Table | Column | Athena Type | Contract |
+| Table | Column | Data Type | Description |
 |---|---|---|---|
-| analysis_weeks | week_start | DATE | Unique and consecutive 7-day cohort starts |
-| onboarding_contents | week_start | DATE | Mapped cohort/display week |
-| onboarding_contents | content_id | VARCHAR | Non-null fictional content ID; composite logical key with week_start |
-| events | user_id | VARCHAR | Fictional stable user key; NULL excluded |
-| events | event_date | DATE | Service-local calendar day; non-null |
-| events | event_type | VARCHAR | impression, click, content_exit, download |
-| events | channel | VARCHAR | Nullable event channel |
-| events | content_id | VARCHAR | Nullable fictional content ID |
-| events | scroll_depth | DOUBLE | NULL treated as zero for participation |
-| events | session_time_ms | BIGINT | Nullable measured duration in milliseconds |
-| events | app_id | VARCHAR | Nullable fictional app ID |
-| events | download_status | VARCHAR | Nullable download status |
+| analysis_weeks | week_start | DATE | 분석 대상 주차의 시작일 |
+| onboarding_contents | week_start | DATE | 온보딩 콘텐츠 전시 주차의 시작일 |
+| onboarding_contents | content_id | VARCHAR | 온보딩 콘텐츠 식별자 |
+| events | user_id | VARCHAR | 사용자 식별자 |
+| events | event_date | DATE | 이벤트 발생 일자 |
+| events | event_type | VARCHAR | Impression, Click, 콘텐츠 이용 종료, Download 등의 행동 유형 |
+| events | channel | VARCHAR | 이벤트 발생 채널 |
+| events | content_id | VARCHAR | 콘텐츠 식별자 |
+| events | scroll_depth | DOUBLE | 콘텐츠 스크롤 깊이 |
+| events | session_time_ms | BIGINT | 콘텐츠 체류시간 (밀리초) |
+| events | app_id | VARCHAR | 앱 식별자 |
+| events | download_status | VARCHAR | 다운로드 상태 |
 
-All event data are assumed to be scoped to the same fictional market and valid analysis population before processing.
+### Data Grain
 
-Week and content mappings must be complete and validated upstream.
+| Table | 집계 및 관리 단위 |
+|---|---|
+| analysis_weeks | Week |
+| onboarding_contents | Week × Content |
+| events | 개별 사용자 행동 이벤트 |
 
-Primary keys in this document describe logical data contracts. Their enforcement depends on the execution environment.
+분석 대상 주차는 7일 간격으로 연속 구성하며, 주차별 온보딩 콘텐츠 매핑 정보가 필요합니다.
 
----
+사용자 행동 로그는 동일한 분석 대상 시장 및 사용자 모집단을 기준으로 구성되어 있다고 가정합니다.
 
-## 2. Visit Definition
+주차 시작일과 이벤트 발생 일자는 동일한 서비스 시간대의 날짜 기준을 사용합니다.
 
-A visit is defined as at least one `impression` event in one of the following fictional channels:
-
-- `home`
-- `category_a`
-- `category_b`
-
-Channel comparison is case-insensitive. Event type comparison is case-sensitive.
-
-Other channels and event types are not counted as visits.
-
-The same visit definition is applied to:
-
-- Historical visit checks
-- Weekly cohort selection
-- D0 identification
-- Subsequent revisit measurement
-
-Multiple qualifying events from the same user on the same date are deduplicated at the user-date level.
+> 테이블명, 컬럼명, 채널명 및 이벤트 값은 실제 내부 정보를 노출하지 않도록 공개용으로 재구성했습니다.
 
 ---
 
-## 3. Weekly Cohort Definition
+## 👤 2. Visit Definition
 
-For an analysis week starting on date `w`:
+서비스 방문은 지정된 주요 채널에서 Impression이 한 번 이상 발생한 경우로 정의합니다.
+
+공개용 SQL에서는 다음과 같은 가상의 채널을 사용합니다.
+
+| Channel | Event Type |
+|---|---|
+| home | impression |
+| category_a | impression |
+| category_b | impression |
+
+채널명은 대소문자를 구분하지 않으며, 이벤트 유형은 대소문자를 구분합니다.
+
+지정된 채널 이외의 행동과 Click, Download 등의 이벤트는 방문으로 집계하지 않습니다.
+
+동일한 사용자가 같은 날짜에 여러 번 방문하더라도 사용자와 일자 단위로 중복을 제거합니다.
+
+```text
+Raw Event Logs
+      ↓
+방문 조건을 충족하는 Impression 추출
+      ↓
+User × Date 단위 중복 제거
+      ↓
+사용자별 방문 일자 구성
+```
+
+동일한 방문 정의를 다음 분석 과정에 일관되게 적용합니다.
+
+- 과거 방문 이력 확인
+- 주차별 코호트 선정
+- 사용자별 D0 정의
+- D0 이후 재방문 여부 집계
+
+사용자 식별자가 NULL인 이벤트는 분석 대상에서 제외합니다.
+
+---
+
+## 📅 3. Weekly Cohort Definition
+
+분석 대상 주차의 시작일을 `w`로 정의합니다.
 
 | Window | Date Range |
 |---|---|
-| Lookback | [w - 84, w - 1] |
-| Cohort Selection | [w, w + 6] |
-| Maximum Follow-up | Through w + 27 |
+| Lookback Window | w - 84일부터 w - 1일까지 |
+| Cohort Week | w일부터 w + 6일까지 |
+| Required Follow-up | 최소 w + 27일까지 |
 
-A user qualifies for the cohort when:
+다음 두 조건을 모두 충족하는 사용자를 해당 주차의 코호트로 선정합니다.
 
-1. No qualifying visit exists during the 84-day lookback window.
-2. At least one qualifying visit exists during the seven-day cohort week.
+1. 주차 시작일 직전 84일 동안 방문 이력이 없는 사용자
+2. 해당 전시 주차 내 방문이 한 번 이상 발생한 사용자
 
-D0 is the earliest qualifying visit date within the cohort week.
-
-The lookback window is fixed relative to the week start rather than the individual user's D0.
-
-The cohort grain is:
+해당 주차 내 최초 방문일을 사용자별 D0로 정의합니다.
 
 ```text
-(week_start, user_id)
+Lookback Window              Cohort Week
+Previous 12 Weeks            7 Days
+
+[ w-84 to w-1 ]              [ w to w+6 ]
+
+직전 방문 이력 없음      +    해당 주차 내 방문
+                                    ↓
+                            사용자별 D0 정의
 ```
 
-All cohort users must have complete follow-up through their individual D21.
+Lookback Window는 사용자별 D0가 아닌 **전시 주차 시작일을 기준으로 고정**합니다.
 
-Since the latest possible D0 is `w + 6`, input coverage must extend through at least `w + 27`.
+### Cohort Grain
 
-Under a consistent visit definition and complete historical coverage, the same user cannot qualify for multiple cohorts within four consecutive analysis weeks.
+```text
+Week × User
+```
 
-Requalification after another sufficiently long period of inactivity is possible in a longer analysis.
+동일한 주차에서 한 사용자는 한 번만 코호트에 포함됩니다.
 
-This definition does not distinguish lifetime first-time users from returning users who have not visited during the lookback window.
+연속된 4개 주차를 분석하는 경우, 이전 주차에 선정된 사용자의 방문 이력이 이후 주차의 Lookback Window에 포함되므로 동일한 사용자가 여러 코호트에 중복 선정되지 않습니다.
+
+다만 장기간의 분석에서는 사용자가 다시 충분한 미방문 기간을 충족할 경우 이후 코호트에 포함될 수 있습니다.
+
+### Follow-up Window
+
+모든 코호트 사용자의 D21까지 재방문 여부를 확인할 수 있도록 충분한 관측 기간이 필요합니다.
+
+가장 늦게 방문한 사용자의 D0는 `w + 6`이므로, 해당 사용자의 D21까지 관측하려면 최소 `w + 27`까지의 로그가 필요합니다.
+
+```text
+Latest D0 = w + 6
+
+Required Follow-up = w + 6 + 21
+
+                   = w + 27
+```
+
+이 코호트 정의는 생애 최초 방문자를 직접 식별하는 방식이 아니므로 장기 미방문 후 복귀한 사용자도 포함할 수 있습니다.
 
 ---
 
-## 4. Participation Rule
+## 🔀 4. User Segmentation
 
-Participation is determined using events occurring within the entire cohort/display week.
+주차별 코호트 사용자를 온보딩 콘텐츠 참여 여부에 따라 두 개의 세그먼트로 구분합니다.
 
-A user is classified as `participated` when at least one event satisfies all of the following conditions:
+### Participation Rule
+
+다음 조건을 모두 충족하는 이벤트가 한 번 이상 존재하면 온보딩 참여자로 분류합니다.
 
 | Condition | Rule |
 |---|---|
-| Content | Mapped onboarding content for the same week |
-| Event Type | content_exit |
-| Scroll Depth | COALESCE(scroll_depth, 0) <> 0 |
-| Session Time | session_time_ms <= 300000 |
-| Observation Window | [w, w + 6] |
+| 대상 콘텐츠 | 해당 주차에 매핑된 온보딩 콘텐츠 |
+| 이벤트 유형 | content_exit |
+| Scroll Depth | 0이 아닌 경우 |
+| Session Time | 300초 이하 |
+| 판정 기간 | 해당 전시 주차 전체 |
 
-The scroll depth and session time conditions must be satisfied by the same event.
+주요 SQL 조건은 다음과 같습니다.
 
-The 300-second threshold is implemented as an exact millisecond comparison to avoid truncation caused by integer division.
+```sql
+event_type = 'content_exit'
+AND COALESCE(scroll_depth, 0) <> 0
+AND session_time_ms <= 300000
+```
 
-Users who do not satisfy the participation rule are classified as `not_participated`.
+Scroll Depth와 Session Time 조건은 동일한 이벤트에서 충족되어야 합니다.
 
-Both segments are restricted to users already included in the weekly cohort.
+Scroll Depth가 NULL인 경우에는 0으로 처리하며, Session Time이 NULL인 이벤트는 참여 조건을 충족하지 않습니다.
 
-Participation is not restricted to D0, and a user belongs to only one segment within each cohort week.
+Session Time은 밀리초 단위로 비교하여 정수 나눗셈에 따른 경계값 오차를 방지합니다.
 
-Invalid negative duration and scroll values are outside the scope of the fictional input contract. A production pipeline must define a separate data quality policy for these values.
+### Segment Definition
+
+```mermaid
+flowchart TD
+    A[Weekly Cohort]
+    B{Participation Rule 충족}
+    C[Participated]
+    D[Not Participated]
+
+    A --> B
+    B -->|Yes| C
+    B -->|No| D
+```
+
+- **Participated:** 해당 주차 내 온보딩 참여 조건을 충족한 사용자
+- **Not Participated:** 동일 코호트 내 참여 조건을 충족하지 않은 사용자
+
+참여 여부는 D0에 한정하지 않고 해당 주차 전체에서 판정합니다.
+
+사용자 단위로 분류하므로 동일 주차에서 한 사용자가 두 세그먼트에 중복 포함되지 않습니다.
+
+음수 Scroll Depth 및 음수 Session Time은 정상 입력 범위에서 제외하며, 실제 데이터 처리 환경에서는 별도의 품질 검증 기준이 필요합니다.
+
+Session Time 제외 기준과 관련된 분석은 다음 프로젝트에서 확인할 수 있습니다.
+
+[Session Time 이상치 제거 기준 수립 및 시스템 적용](../../03_sessiontime_quality/)
 
 ---
 
-## 5. Range Retention
+## 🎯 5. Range Retention
 
-Range Retention is calculated relative to the individual user's D0.
+Range Retention은 사용자별 최초 방문일 이후 특정 기간 내에 한 번 이상 재방문한 사용자 비율입니다.
 
-| Metric | Inclusive Range |
+### Metric Definition
+
+| Metric | Observation Window |
 |---|---|
-| range1 | D1–D7 |
-| range2 | D8–D14 |
-| range3 | D15–D21 |
+| Range 1 | D1–D7 |
+| Range 2 | D8–D14 |
+| Range 3 | D15–D21 |
 
-Each range is represented by a binary user-level flag.
+```text
+D0       D1–D7       D8–D14       D15–D21
+│        ├─────┤     ├──────┤     ├───────┤
+│        Range 1     Range 2      Range 3
+│
+Cohort Entry
+```
 
-- `1`: At least one qualifying revisit exists within the range.
-- `0`: No qualifying revisit exists within the range.
+각 구간의 재방문 여부는 사용자 단위의 이진 플래그로 산출합니다.
 
-Repeated visits within the same range do not increase the user-level flag.
+| Flag | Definition |
+|---|---|
+| 1 | 해당 구간 내 재방문이 한 번 이상 발생 |
+| 0 | 해당 구간 내 재방문이 발생하지 않음 |
 
-A user may qualify for multiple ranges.
+### Calculation
 
 ```text
 Range Retention (%) =
-Unique users revisiting within the range
-/ Eligible cohort users
+해당 구간 내 재방문 고유 사용자 수
+/ 전체 코호트 사용자 수
 × 100
 ```
 
-The denominator is the total eligible cohort user count for the corresponding week and segment.
+분모는 해당 주차 및 세그먼트에 포함된 전체 코호트 사용자 수입니다.
 
-Users without revisits remain in the denominator.
+### Aggregation Rules
 
-These metrics are independent observation ranges rather than cumulative or rolling retention measures.
+- 사용자별 D0 기준 상대 경과일 계산
+- 동일 구간 내 반복 방문은 한 명으로 집계
+- 서로 다른 Range 간 사용자 중복 포함 허용
+- 재방문하지 않은 사용자도 분모에 포함
+- 모든 코호트 사용자의 D21까지 관측
+
+각 Range는 별도로 측정하는 재방문 구간이며, 누적 리텐션이나 순차적인 퍼널을 의미하지 않습니다.
 
 ---
 
-## 6. Activation Rule
+## 📥 6. Activation Rate
 
-Activation is defined as at least one qualifying download on the individual user's D0.
+앱마켓의 핵심 행동인 다운로드를 기준으로 사용자별 최초 방문일의 Activation Rate를 산출합니다.
 
-A download qualifies when:
+### Download Definition
+
+다음 조건을 충족하는 다운로드 이벤트를 집계합니다.
 
 ```sql
 event_type = 'download'
@@ -168,264 +266,194 @@ AND LOWER(channel) <> 'excluded_surface'
 AND download_status NOT IN ('RETRY_USER', 'RETRY_SYSTEM')
 ```
 
-The download date must equal the user's D0.
+다운로드 발생 일자는 해당 사용자의 D0와 일치해야 합니다.
 
-| Input Condition | Included in Activation |
+### Aggregation Rules
+
+| Condition | Activation 인정 여부 |
 |---|---|
-| Valid download on D0 | Yes |
-| Multiple valid downloads on D0 | Yes, counted once per user |
-| Download before or after D0 | No |
-| Excluded channel | No |
-| Retry status | No |
-| NULL channel | No |
-| NULL download_status | No |
-| Empty string channel or status | Yes, under the example convention |
-| NULL app_id | Yes, if all other conditions are satisfied |
+| D0 유효 다운로드 | 인정 |
+| D0 다운로드 여러 건 | 사용자 기준 한 명으로 집계 |
+| D0 이전 또는 이후 다운로드 | 제외 |
+| 제외 대상 채널 | 제외 |
+| 다운로드 재개 상태 | 제외 |
+| NULL Channel | 제외 |
+| NULL Download Status | 제외 |
+| 빈 문자열 Channel 또는 Status | 현재 공개용 SQL 조건상 인정 |
+| NULL App ID | 나머지 조건 충족 시 인정 |
 
-Channel comparison is case-insensitive. Download status comparison is case-sensitive.
+채널명은 대소문자를 구분하지 않으며, 다운로드 상태는 대소문자를 구분합니다.
 
-Empty strings and NULL app IDs are retained to demonstrate the defined SQL behavior. A production data contract may require additional validation rules.
+빈 문자열과 누락된 앱 식별자는 실제 데이터 처리 환경에서 별도의 품질 기준을 적용할 수 있습니다.
+
+### Calculation
 
 ```text
 Activation Rate (%) =
-Unique users with a qualifying D0 download
-/ Eligible cohort users
+D0 유효 다운로드 고유 사용자 수
+/ 전체 코호트 사용자 수
 × 100
 ```
 
-The denominator is defined at the same week-segment grain as Range Retention.
+분모는 Range Retention과 동일하게 해당 주차 및 세그먼트에 포함된 전체 코호트 사용자 수를 사용합니다.
 
-The optional app-detail query counts distinct users for each app and content combination.
+### App Detail
 
-App-level counts must not be summed to calculate the overall activation numerator because a user may download multiple apps.
+전체 Activation 집계와 별도로 앱 및 콘텐츠별 다운로드 고유 사용자 수를 산출합니다.
 
-No claim of completed installation is made.
+```text
+Week × Segment × App × Content
+```
+
+한 사용자가 여러 앱을 다운로드할 수 있으므로 앱별 고유 사용자 수를 단순 합산하여 전체 Activation의 분자로 사용하지 않습니다.
+
+Activation은 유효 다운로드 행동을 측정하는 지표이며, 실제 앱 설치 완료 여부를 의미하지 않습니다.
 
 ---
 
-## 7. SQL Execution Sequence
+## ⚙️ 7. SQL Execution Guide
 
-### Step 00: Input Validation
+SQL은 입력 데이터 확인, 코호트 선정, 사용자 분류, 지표 집계 순서로 구성합니다.
 
-Run `00_preflight.sql` before creating the analytical views.
+### Step 00. Input Validation
 
-Continue only when the query returns zero rows.
+[00_preflight.sql](../sql/00_preflight.sql)
 
-The query checks:
+분석을 실행하기 전에 다음 항목을 확인합니다.
 
-- Missing analysis weeks
-- NULL week starts
-- Duplicate or non-consecutive weeks
-- Missing or NULL-only content mappings
-- Insufficient historical date coverage
-- Insufficient follow-up date coverage
+- 분석 대상 주차 존재 여부
+- 주차 시작일 NULL 여부
+- 중복 주차 및 비연속 주차 여부
+- 온보딩 콘텐츠 매핑 누락 여부
+- Lookback 관측 기간 충족 여부
+- D21 후속 관측 기간 충족 여부
 
-Date coverage is checked using the minimum and maximum event dates.
+검증 쿼리에서 결과가 반환되지 않는 경우 다음 집계 단계로 진행합니다.
 
-This does not prove that every intervening date, channel, or event type was collected completely.
+관측 기간은 이벤트 발생 일자의 최솟값과 최댓값을 기준으로 확인합니다.
 
-Content mapping accuracy and logging completeness must be checked upstream.
+중간 날짜의 로그 누락이나 채널별 수집 완전성까지 보장하는 것은 아니므로 별도의 사전 확인이 필요합니다.
 
-### Steps 01–04: Analytical Views
+### Step 01–04. Analytical Views
 
-Create the following views in order:
+다음 순서에 따라 분석용 View를 생성합니다.
 
-| SQL File | View Name |
-|---|---|
-| 01_weekly_cohort.sql | weekly_cohort |
-| 02_user_segmentation.sql | segmented_cohort |
-| 03_range_retention.sql | range_retention |
-| 04_activation_rate.sql | activation_flags |
+| SQL | View Name | Description |
+|---|---|---|
+| [01_weekly_cohort.sql](../sql/01_weekly_cohort.sql) | weekly_cohort | 주차별 코호트 및 사용자별 D0 산출 |
+| [02_user_segmentation.sql](../sql/02_user_segmentation.sql) | segmented_cohort | 온보딩 참여군 및 미참여군 분류 |
+| [03_range_retention.sql](../sql/03_range_retention.sql) | range_retention | 사용자별 구간 재방문 여부 집계 |
+| [04_activation_rate.sql](../sql/04_activation_rate.sql) | activation_flags | 사용자별 D0 다운로드 여부 집계 |
 
-In the local SQLite test runner, SQL files 01–04 are wrapped in temporary views.
-
-For Athena, after defining the input tables, create the corresponding views using:
+Athena에서 입력 테이블을 구성한 뒤 각 SQL 파일의 SELECT 또는 CTE 구문을 활용해 View를 생성하는 구조입니다.
 
 ```sql
 CREATE OR REPLACE VIEW view_name AS
--- Associated SELECT or CTE statement
+-- 해당 SQL 파일의 SELECT 또는 CTE 구문
 ```
 
-Environment-specific syntax, data types, permissions, and execution behavior must be verified before using the queries in Athena.
+실제 실행 전에는 사용 환경에 따른 데이터 타입, 테이블 경로, SQL 문법 및 권한 등을 확인해야 합니다.
 
-### Steps 05–06: Output Queries
+### Step 05–06. Output Queries
 
-Execute:
+| SQL | Description |
+|---|---|
+| [05_cohort_summary.sql](../sql/05_cohort_summary.sql) | 주차 및 세그먼트별 코호트 지표 통합 |
+| [06_app_detail_optional.sql](../sql/06_app_detail_optional.sql) | 앱 및 콘텐츠별 다운로드 사용자 집계 |
 
-- `05_cohort_summary.sql`
-- `06_app_detail_optional.sql` (optional)
+앱별 상세 집계는 분석 목적에 따라 선택적으로 실행할 수 있습니다.
 
-The summary query returns one row per analysis week and segment.
+### Processing Flow
 
-Groups with no eligible users remain in the output with zero counts and NULL rates.
+```mermaid
+flowchart TD
+    A[Raw Event Logs]
+    B[Input Validation]
+    C[Weekly Cohort]
+    D[User Segmentation]
+    E[Range Retention]
+    F[Activation]
+    G[Cohort Summary]
+    H[App Detail]
+
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    D --> F
+    E --> G
+    F --> G
+    D --> H
+```
+
+### Output Schema
+
+최종 코호트 요약 테이블은 주차 및 세그먼트 단위로 구성합니다.
+
+| Column | Description |
+|---|---|
+| week_start | 코호트 주차 시작일 |
+| segment | 온보딩 참여 여부 |
+| day0 | 전체 코호트 고유 사용자 수 |
+| range1_users | D1–D7 재방문 고유 사용자 수 |
+| range2_users | D8–D14 재방문 고유 사용자 수 |
+| range3_users | D15–D21 재방문 고유 사용자 수 |
+| activated_users | D0 유효 다운로드 고유 사용자 수 |
+| range1_pct | Range 1 Retention (%) |
+| range2_pct | Range 2 Retention (%) |
+| range3_pct | Range 3 Retention (%) |
+| activation_pct | Activation Rate (%) |
+
+코호트 사용자가 없는 세그먼트도 결과 테이블에 유지합니다.
+
+사용자 수는 0으로 표시하고, 분모가 0인 비율 지표는 NULL로 반환합니다.
 
 ---
 
-## 8. Test Fixtures and CSV Encoding
+## 💡 8. Interpretation & Limitations
 
-The authoritative test input is defined in `tests/fixtures.py`.
+### Cohort Definition
 
-The fixture contains deterministic boundary cases rather than a representative synthetic user population.
+직전 12주 동안 방문 이력이 없는 사용자를 대상으로 분석하므로 생애 최초 방문자와 장기 미방문 후 복귀한 사용자를 완전히 구분할 수 없습니다.
 
-The fictional analysis weeks start on:
+방문 조건에 포함되지 않은 채널의 활동은 과거 방문 및 재방문 이력에서 제외됩니다.
 
-- 2024-04-01
-- 2024-04-08
-- 2024-04-15
-- 2024-04-22
+### Selection Bias
 
-The default content mappings are `demo_w1` through `demo_w4`.
+온보딩 참여 여부는 D0가 아닌 해당 주차 전체의 행동을 기반으로 분류합니다.
 
-### Input CSV Encoding
+따라서 D0 이후 재방문하여 온보딩 콘텐츠에 참여한 사용자는 해당 재방문이 Range Retention에도 포함될 수 있습니다.
 
-`tests/fixture_events.csv` is an exported representation of the Python fixtures.
-
-To preserve the distinction between SQL NULL and empty strings, the input CSV uses the following encoding:
-
-| Python Value | CSV Representation | SQL Meaning |
-|---|---|---|
-| None | `\N` | NULL |
-| Empty string | Empty field | Empty string |
-| Numeric value | Numeric text | Numeric value |
-| String value | Original text | String value |
-
-The token `\N` is reserved for NULL values.
-
-When importing the fixture CSV:
-
-1. Decode only `\N` as NULL.
-2. Preserve empty strings.
-3. Convert `scroll_depth` and `session_time_ms` to their declared numeric types.
-4. Preserve the ISO date format or convert it to DATE, depending on the SQL engine.
-
-The CSV round-trip validation checks that the exported data can be decoded back into the original Python fixtures.
-
-The decoded data are also used to reproduce the summary and app-detail outputs.
-
-### Output CSV Encoding
-
-The output CSV files retain the standard CSV export format.
-
-Blank rate fields in `test_summary.csv` represent NULL rates for empty cohorts.
-
-Blank identifier fields in the current `test_app_detail.csv` represent NULL identifiers in the demonstration data.
-
-Output CSV files are intended for inspection rather than as authoritative raw event inputs.
-
----
-
-## 9. Local Validation
-
-From the project directory, run:
-
-```bash
-python tests/verify.py
-```
-
-The basic validation uses Python's standard library and an in-memory SQLite database.
-
-The SQLite harness implements day-level adapters for the Trino-style `date_add` and `date_diff` functions.
-
-The validation covers:
-
-- Input checks and date boundaries
-- Cohort eligibility and user-key uniqueness
-- Participation classification
-- Range Retention flags
-- Activation flags
-- Empty segments and NULL handling
-- Comparison with a separate Python implementation
-- Fixture CSV round-trip validation
-
-The Python implementation is a separate calculation using sets and date arithmetic. It is not an independent third-party audit.
-
-The current Python oracle is scoped to the default fictional content mappings.
-
-### Mutation Testing
-
-```bash
-python tests/mutation_test.py
-```
-
-The mutation runner deliberately modifies selected SQL conditions in memory and verifies that the existing checks detect the altered behavior.
-
-The SQL files on disk are not changed.
-
-Mutation testing does not prove the absence of all possible defects.
-
-### DuckDB Cross-Engine Check
-
-```bash
-python -m pip install -r requirements-dev.txt
-
-python tests/duckdb_check.py
-```
-
-SQL statements are transpiled from the Trino dialect to DuckDB using SQLGlot.
-
-This check is not a substitute for direct Athena or Trino execution.
-
-### Regenerating Test Outputs
-
-```bash
-python tests/verify.py --write
-```
-
-The write option regenerates:
-
-- `tests/fixture_events.csv`
-- `outputs/test_summary.csv`
-- `outputs/test_app_detail.csv`
-- `outputs/test_report.txt`
-
-Without the write option, the existing tracked CSV files are not overwritten.
-
-Optional mutation and DuckDB reports can also be generated using their respective `--write` options.
-
----
-
-## 10. Interpretation and Limitations
-
-### Cohort Measurement
-
-The 84-day lookback identifies users without qualifying visits in the defined historical window. It does not identify lifetime first-time users.
-
-Activities outside the qualifying visit channels are excluded from historical and subsequent visit measurements.
-
-### Participation Bias
-
-Participation is determined using the entire cohort week.
-
-A user may revisit the service after D0 and subsequently participate in onboarding.
-
-The same visit may contribute to both participation classification and early Range Retention.
-
-The observed differences between segments must not be interpreted as causal effects of onboarding participation.
+집단 분류 방식에 따른 편향이 발생할 수 있으므로 참여군과 미참여군의 지표 차이를 온보딩 콘텐츠의 인과적 효과로 해석하지 않습니다.
 
 ### Activation Measurement
 
-Activation is measured at the calendar-date level.
+Activation은 이벤트 발생 순서가 아닌 날짜 단위로 집계합니다.
 
-The sequence of visits, onboarding participation, and downloads within the same date cannot be established from this schema.
+D0에 발생한 다운로드가 실제 최초 방문 이벤트 이후에 발생했는지, 또는 온보딩 참여 이후에 발생했는지는 확인할 수 없습니다.
 
 ### Data Completeness
 
-Preflight checks validate the available date range and basic mapping conditions.
+사전 검증은 분석 주차, 콘텐츠 매핑 및 이벤트의 관측 날짜 범위를 확인합니다.
 
-They do not guarantee complete event collection across all intervening dates or channels.
+관측 기간 내 로그 누락, 이벤트 수집 오류 및 채널별 데이터 완전성은 별도로 확인해야 합니다.
 
 ### Query Performance
 
-The analytical views may reference the underlying event table multiple times.
+공개용 SQL은 분석 단계별 View를 연결하는 구조이므로 원천 이벤트 로그가 반복 조회될 수 있습니다.
 
-Production implementations may require explicit partition filters, intermediate materialized tables, or other optimization strategies.
+실제 대용량 분석 환경에서는 날짜 파티션 필터, 중간 집계 테이블 및 데이터 스캔 범위 최적화 등을 고려할 수 있습니다.
 
-Athena and Trino execution plans, scan costs, and large-scale performance have not been validated.
+공개용 SQL의 Athena 및 Trino 직접 실행과 대용량 환경에서의 성능은 별도로 검증하지 않았습니다.
 
 ### Project Scope
 
-This project demonstrates metric design and SQL implementation using fictional data.
+본 프로젝트는 실무에서 수행한 온보딩 사용자 코호트 분석의 지표 설계, 사용자 분류 기준 및 SQL 집계 구조를 정리하는 데 목적이 있습니다.
 
-It does not conduct causal inference, hypothesis testing, churn analysis, or onboarding content performance experiments.
+실제 분석 결과 수치, 내부 업무 데이터 및 당시 사용한 원본 SQL은 포함하지 않습니다.
 
-The test results are not actual business results.
+---
+
+[← Back to Project README](../README.md)
+
+[← Back to Data Analysis Portfolio](../../)
