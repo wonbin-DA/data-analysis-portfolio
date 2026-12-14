@@ -166,10 +166,10 @@ downloads AS (
 6. Purchase metrics
 
 Revenue:
-    Total successful purchase amount during the analysis period.
+    Sum of rounded daily successful purchase amounts.
 
 PU:
-    Unique purchasing users during the analysis period.
+    Sum of daily unique purchasing users during the analysis period.
 
 ARPPU:
     Revenue / PU
@@ -224,7 +224,7 @@ purchase_metrics AS (
 /* ---------------------------------------------------------------------------
 7. AU
 
-Count unique users who used each content during the analysis period.
+Sum of daily unique active users during the analysis period.
 --------------------------------------------------------------------------- */
 
 daily_active_users AS (
