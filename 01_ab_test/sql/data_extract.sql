@@ -22,30 +22,26 @@ NAU 기반 운영 기준 산출에 필요한 콘텐츠별 성과 지표를 추�
 
 주요 지표
 ---------
-NAU
-    분석 기간 내 해당 콘텐츠를 처음 사용한 신규 활성 사용자 수
-    동일 사용자는 콘텐츠별로 1명으로 집계합니다.
-
 AU
-    분석 기간 내 해당 콘텐츠를 사용한 전체 활성 사용자 수
-    동일 사용자는 콘텐츠별로 중복 제거하여 집계합니다.
+    분석 기간 내 일별 고유 활성 사용자 수의 합계입니다.
+    동일 사용자가 서로 다른 날짜에 활동하면 날짜별로 집계합니다.
 
 NAU Ratio
-    전체 활성 사용자 중 신규 활성 사용자가 차지하는 비율
+    기간 내 고유 신규 활성 사용자 수를
+    일별 고유 활성 사용자 수의 합계로 나눈 값입니다.
     NAU / AU 로 계산합니다.
 
-Download
-    분석 기간 내 해당 콘텐츠에서 발생한 다운로드 이벤트 수입니다.
-
 Revenue
-    분석 기간 내 해당 콘텐츠에서 발생한 구매 금액의 합계입니다.
+    일별 구매 금액 합계를 정수 단위로 반올림한 후
+    분석 기간 전체를 합산한 값입니다.
 
 PU
-    분석 기간 내 해당 콘텐츠에서 매출을 발생시킨 고유 사용자 수입니다.
-    기간 내 동일 사용자의 반복 구매는 사용자 수 기준으로 중복 제거합니다.
+    분석 기간 내 일별 고유 구매 사용자 수의 합계입니다.
+    동일 사용자가 서로 다른 날짜에 구매하면 날짜별로 집계합니다.
 
 ARPPU
-    구매 사용자 1명당 평균 구매 금액입니다.
+    Revenue를 일별 고유 구매 사용자 수의 합계인 PU로
+    나눈 값입니다.
     Revenue / PU 로 계산합니다.
 ===============================================================================
 */
@@ -179,18 +175,18 @@ ARPPU:
     Revenue / PU
 --------------------------------------------------------------------------- */
 
-purchase_metrics AS (
+daily_purchase_metrics AS (
 
     SELECT
+        CAST(pch.event_date AS DATE) AS event_date,
         pch.country_code,
         pch.content_id,
 
         ROUND(
-            SUM(CAST(pch.purchase_amount AS DOUBLE)),
-            2
-        ) AS revenue,
+            SUM(CAST(pch.purchase_amount AS DOUBLE))
+        ) AS daily_revenue,
 
-        COUNT(DISTINCT pch.user_id) AS purchase_users
+        COUNT(DISTINCT pch.user_id) AS daily_purchase_users
 
     FROM "sample_catalog"."purchase_events" AS pch
 
@@ -206,8 +202,22 @@ purchase_metrics AS (
       AND pch.status = 'success'
 
     GROUP BY
-        pch.country_code,
-        pch.content_id
+        1, 2, 3
+),
+
+purchase_metrics AS (
+
+    SELECT
+        country_code,
+        content_id,
+        SUM(daily_revenue) AS revenue,
+        SUM(daily_purchase_users) AS purchase_users
+
+    FROM daily_purchase_metrics
+
+    GROUP BY
+        country_code,
+        content_id
 ),
 
 
@@ -217,12 +227,13 @@ purchase_metrics AS (
 Count unique users who used each content during the analysis period.
 --------------------------------------------------------------------------- */
 
-active_users AS (
+daily_active_users AS (
 
     SELECT
+        CAST(a.event_date AS DATE) AS event_date,
         a.country_code,
         a.content_id,
-        COUNT(DISTINCT a.user_id) AS au
+        COUNT(DISTINCT a.user_id) AS daily_au
 
     FROM "sample_catalog"."content_usage" AS a
 
@@ -236,10 +247,22 @@ active_users AS (
           BETWEEN p.start_date AND p.end_date
 
     GROUP BY
-        a.country_code,
-        a.content_id
+        1, 2, 3
 ),
 
+active_users AS (
+
+    SELECT
+        country_code,
+        content_id,
+        SUM(daily_au) AS au
+
+    FROM daily_active_users
+
+    GROUP BY
+        country_code,
+        content_id
+),
 
 /* ---------------------------------------------------------------------------
 8. Combine metrics
