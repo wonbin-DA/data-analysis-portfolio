@@ -61,18 +61,18 @@ SQL과 Python을 활용한 사용자 행동 분석, A/B Test, KPI 설계, 데이
 
 ---
 
-### 04. 📉 Full Engagement 기반 저성과 Cutoff 기준 수립
+### 04. 📉 Full Engagement 기반 저성과 Cutoff 후보 도출 및 제안
 
 `SQL` `Python` `EDA` `Percentile Analysis` `Policy Design`
 
-반복 전시되는 매거진형 에디토리얼의 성과 분포를 분석해 저성과 판단 기준을 검토한 프로젝트입니다.
+반복 전시되는 매거진형 에디토리얼의 성과 분포를 분석해 저성과 판단 기준을 검토하고 운영안을 제안한 프로젝트입니다.
 
 - W01~W20 에디토리얼별 Full Engagement 데이터 집계
 - 실제 전시일수를 반영한 **일평균 Full Engagement** 산출
 - Histogram, CDF, KDE 기반 성과 분포 분석
 - P10 / P25 / P50 / P75 / P90 Percentile 비교
 - 하위 25% 기준값 **1,965**를 저성과 Cutoff 후보로 제시
-- 동일 에디토리얼의 반복 저성과 여부를 확인하는 **3-Out 기준 검토**
+- 동일 에디토리얼의 반복 저성과를 관리하기 위한 **3-Out 운영안 제안**
 
 ### 🔗 [프로젝트 상세 보기](./04_low_performance_cutoff/)
 
