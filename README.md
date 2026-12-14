@@ -86,10 +86,10 @@ SQL과 Python을 활용한 사용자 행동 분석, A/B Test, KPI 설계, 데이
 
 - 12주 Lookback 기반 **Weekly Cohort** 구성 및 사용자별 D0 정의
 - 사용자 행동 로그를 활용한 온보딩 참여군과 미참여군 분류
-- 고객사가 요청한 D7 Range Retention을 **D21까지 확장 제안**
+- Range Retention 집계 기준 설계 및 **D21까지 관측 구간 확장 제안**
 - 서비스 핵심 행동인 다운로드를 기반으로 **Activation Rate 설계**
 - Athena SQL을 활용한 지표 집계 및 고객사 결과 전달
-- 공개용 SQL 재구현 및 가상 로그 기반 집계 정확성 검증
+- 공개용 SQL 재구현 및 가상 로그 기반 집계 검증
 
 ### 🔗 [프로젝트 상세 보기](./05_cohort_retention/)
 
