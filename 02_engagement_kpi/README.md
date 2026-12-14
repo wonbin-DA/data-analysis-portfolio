@@ -106,8 +106,8 @@ flowchart LR
 | KPI | 행동 기준 | 의미 |
 |---|---|---|
 | **Full Engagement** | 1Depth 또는 2Depth에서 Click / Download | 하나 이상의 능동 행동을 수행한 전체 Engagement 사용자 |
-| **1Depth Engagement** | 1Depth Download + 2Depth 행동 없음 | 상세 영역 진입 없이 1Depth에서 직접 전환한 사용자 |
-| **2Depth Engagement** | 1Depth Click + 2Depth Click / Download | 2Depth까지 탐색한 뒤 추가 행동까지 수행한 사용자 |
+| **1Depth Engagement** | 1Depth Download + 2Depth 행동 없음 | 2Depth 행동 기록 없이 1Depth에서 Download를 수행한 사용자 |
+| **2Depth Engagement** | 1Depth Click + 2Depth Click / Download | 1Depth와 2Depth에서 정의된 행동 조건을 모두 충족한 사용자 |
 
 ### Full Engagement
 
@@ -123,29 +123,27 @@ flowchart LR
 
 ### 1Depth Engagement
 
-2Depth로 이동하지 않고 1Depth에서 직접 Download까지 완료한 사용자
+1Depth에서 Download가 발생하고 2Depth 행동 기록이 없는 사용자
 
 ```text
 1Depth Download
-+
+        AND
 2Depth Action 없음
 ```
 
-상세 콘텐츠 탐색 없이 전시 영역에서 바로 전환된 사용자 행동을 별도로 확인하기 위한 지표입니다.
+동일 사용자, 일자, 콘텐츠를 기준으로 2Depth 행동 없이 전시 영역에서 Download를 수행한 사용자 규모를 확인하기 위한 지표입니다.
 
 ### 2Depth Engagement
 
-1Depth에서 콘텐츠를 선택하고 2Depth에서도 추가 Click 또는 Download까지 발생한 사용자
+1Depth에서 Click이 발생하고 2Depth에서도 Click 또는 Download가 발생한 사용자
 
 ```text
 1Depth Click
-        ↓
-2Depth 진입
-        ↓
+        AND
 2Depth Click / Download
 ```
 
-단순 2Depth 진입이 아니라 **서비스 퍼널을 따라 추가적인 능동 행동까지 이어진 사용자**를 측정합니다.
+동일 사용자, 일자, 콘텐츠에서 1Depth와 2Depth의 능동 행동 조건을 모두 충족한 사용자 규모를 측정합니다.
 
 ---
 
@@ -199,6 +197,14 @@ COUNT(DISTINCT engagement_user)
 ```
 
 이를 통해 단순 이벤트량보다 **실제 Engagement 경험이 발생한 사용자 규모**를 지속적으로 확인할 수 있도록 구성했습니다.
+
+### Aggregation Rules & Interpretation
+
+- 사용자 × 일자 × 콘텐츠 단위에서 행동 조건 충족 여부를 판별합니다.
+- 이벤트 발생 순서를 검증하는 순차 퍼널 분석은 아닙니다.
+- 동일 사용자는 각 KPI에서 주간 기준 한 번만 집계합니다.
+- 서로 다른 일자 또는 콘텐츠에서 각 조건을 충족하면 동일 사용자가 1Depth Engagement와 2Depth Engagement에 모두 포함될 수 있습니다.
+- Full Engagement는 1Depth Engagement와 2Depth Engagement의 단순 합계가 아닙니다.
 
 ---
 
@@ -292,10 +298,28 @@ Full Engagement / Service AU
 이 프로젝트에서는 단순한 SQL 구현보다 **서비스 목표를 측정 가능한 사용자 행동으로 변환하고, 이를 세 가지 Engagement KPI로 구조화하여 실제 운영 지표로 연결한 과정**에 초점을 두었습니다.
 
 ---
+## 📂 7. Repository Information
+
+### SQL
+
+```text
+sql/
+└── engagement_metric.sql
+```
+
+Full / 1Depth / 2Depth Engagement를 주간 고유 사용자 기준으로 산출하기 위한 공개용 SQL입니다.
+
+정규화된 사용자 행동 로그를 입력으로 가정하며, 실제 업무의 내부 이벤트 매핑 및 세부 예외 처리 로직은 공개 범위에서 제외했습니다.
+
+사용자 행동 로그 통합, 행동 조합 기반 Engagement 조건 적용 및 주간 고유 사용자 집계 구조는 실제 분석 방식을 유지했습니다.
+
+Full Engagement Rate 산출에 필요한 Service AU는 별도 집계 대상이며, 공개용 SQL에는 세 가지 Engagement 사용자 수의 산출 로직을 포함했습니다.
+
+---
 
 ## 🛠 Tech Stack
 
-`SQL` `Amazon Athena` `Presto` `Event Log Analysis` `KPI Design` `User Segmentation` `Funnel Analysis`
+`SQL`  `Event Log Analysis` `KPI Design` `User Segmentation` `User Behavior Analysis`
 
 ---
 
