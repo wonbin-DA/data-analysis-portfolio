@@ -297,16 +297,6 @@ D0 유효 다운로드 고유 사용자 수
 
 분모는 Range Retention과 동일하게 해당 주차 및 세그먼트에 포함된 전체 코호트 사용자 수를 사용합니다.
 
-### App Detail
-
-전체 Activation 집계와 별도로 앱 및 콘텐츠별 다운로드 고유 사용자 수를 산출합니다.
-
-```text
-Week × Segment × App × Content
-```
-
-한 사용자가 여러 앱을 다운로드할 수 있으므로 앱별 고유 사용자 수를 단순 합산하여 전체 Activation의 분자로 사용하지 않습니다.
-
 Activation은 유효 다운로드 행동을 측정하는 지표이며, 실제 앱 설치 완료 여부를 의미하지 않습니다.
 
 ---
@@ -315,26 +305,7 @@ Activation은 유효 다운로드 행동을 측정하는 지표이며, 실제 �
 
 SQL은 입력 데이터 확인, 코호트 선정, 사용자 분류, 지표 집계 순서로 구성합니다.
 
-### Step 00. Input Validation
-
-[00_preflight.sql](../sql/00_preflight.sql)
-
-분석을 실행하기 전에 다음 항목을 확인합니다.
-
-- 분석 대상 주차 존재 여부
-- 주차 시작일 NULL 여부
-- 중복 주차 및 비연속 주차 여부
-- 온보딩 콘텐츠 매핑 누락 여부
-- Lookback 관측 기간 충족 여부
-- D21 후속 관측 기간 충족 여부
-
-검증 쿼리에서 결과가 반환되지 않는 경우 다음 집계 단계로 진행합니다.
-
-관측 기간은 이벤트 발생 일자의 최솟값과 최댓값을 기준으로 확인합니다.
-
-중간 날짜의 로그 누락이나 채널별 수집 완전성까지 보장하는 것은 아니므로 별도의 사전 확인이 필요합니다.
-
-### Step 01–04. Analytical Views
+### Analytical Views
 
 다음 순서에 따라 분석용 View를 생성합니다.
 
@@ -354,36 +325,28 @@ CREATE OR REPLACE VIEW view_name AS
 
 실제 실행 전에는 사용 환경에 따른 데이터 타입, 테이블 경로, SQL 문법 및 권한 등을 확인해야 합니다.
 
-### Step 05–06. Output Queries
+### Output Query
 
 | SQL | Description |
 |---|---|
 | [05_cohort_summary.sql](../sql/05_cohort_summary.sql) | 주차 및 세그먼트별 코호트 지표 통합 |
-| [06_app_detail_optional.sql](../sql/06_app_detail_optional.sql) | 앱 및 콘텐츠별 다운로드 사용자 집계 |
-
-앱별 상세 집계는 분석 목적에 따라 선택적으로 실행할 수 있습니다.
 
 ### Processing Flow
 
 ```mermaid
 flowchart TD
     A[Raw Event Logs]
-    B[Input Validation]
     C[Weekly Cohort]
     D[User Segmentation]
     E[Range Retention]
     F[Activation]
     G[Cohort Summary]
-    H[App Detail]
-
-    A --> B
-    B --> C
+    A --> C
     C --> D
     D --> E
     D --> F
     E --> G
     F --> G
-    D --> H
 ```
 
 ### Output Schema
@@ -433,8 +396,6 @@ Activation은 이벤트 발생 순서가 아닌 날짜 단위로 집계합니다
 D0에 발생한 다운로드가 실제 최초 방문 이벤트 이후에 발생했는지, 또는 온보딩 참여 이후에 발생했는지는 확인할 수 없습니다.
 
 ### Data Completeness
-
-사전 검증은 분석 주차, 콘텐츠 매핑 및 이벤트의 관측 날짜 범위를 확인합니다.
 
 관측 기간 내 로그 누락, 이벤트 수집 오류 및 채널별 데이터 완전성은 별도로 확인해야 합니다.
 

@@ -249,8 +249,6 @@ D0 Download Users / DAY0 × 100
 
 공개용 데이터의 상세 필터와 NULL 처리 규칙은 [Data Contract](./docs/data_contract.md)에 정리했습니다.
 
-추가로 고객사 요청에 따라 앱 및 콘텐츠별 다운로드 고유 사용자 수를 별도로 집계했습니다. 앱별 집계 결과를 합산하여 전체 Activation의 분자로 사용하지 않습니다.
-
 ---
 
 ## ⚙️ 4. Data Processing
@@ -260,15 +258,13 @@ D0 Download Users / DAY0 × 100
 ```mermaid
 flowchart TD
     A[Raw Event Logs]
-    B[Input Validation]
     C[Weekly Cohort and D0]
     D[User Segmentation]
     E[Range Retention]
     F[Activation Rate]
     G[Cohort Summary]
 
-    A --> B
-    B --> C
+    A --> C
     C --> D
     D --> E
     D --> F
@@ -280,13 +276,11 @@ flowchart TD
 
 | Step | SQL | Description |
 |---|---|---|
-| 00 | [Preflight](./sql/00_preflight.sql) | 주차, 콘텐츠 매핑, 관측 날짜 범위 검증 |
 | 01 | [Weekly Cohort](./sql/01_weekly_cohort.sql) | 12주 Lookback 및 사용자별 D0 산출 |
 | 02 | [User Segmentation](./sql/02_user_segmentation.sql) | 온보딩 참여군 및 미참여군 분류 |
 | 03 | [Range Retention](./sql/03_range_retention.sql) | 사용자별 구간 재방문 여부 집계 |
 | 04 | [Activation Rate](./sql/04_activation_rate.sql) | D0 다운로드 여부 집계 |
 | 05 | [Cohort Summary](./sql/05_cohort_summary.sql) | 주차 및 세그먼트별 지표 통합 |
-| 06 | [App Detail](./sql/06_app_detail_optional.sql) | 앱 및 콘텐츠별 다운로드 사용자 집계 |
 
 사용자 단위의 Retention 및 Activation 여부를 먼저 산출한 뒤 주차와 세그먼트 기준으로 집계했습니다.
 
@@ -327,37 +321,13 @@ flowchart TD
 
 SQLite 기반 검증 및 SQL 조건을 의도적으로 변경하는 Mutation Testing을 활용해 집계 로직과 테스트의 오류 검출력을 확인했습니다.
 
-검증 코드와 가상 결과 데이터는 다음 경로에서 확인할 수 있습니다.
+검증 코드와 가상 결과 데이터는 과거 작업에서 사용했으며 현재 공개 범위에는 포함하지 않습니다.
 
-- [SQL 검증 코드](./tests/verify.py)
-- [Mutation Testing](./tests/mutation_test.py)
-- [DuckDB 교차 검증 코드](./tests/duckdb_check.py)
 - [코호트 요약 예제](./outputs/test_summary.csv)
-- [앱별 다운로드 집계 예제](./outputs/test_app_detail.csv)
 
 ### Execution Guide
 
-저장소를 내려받은 뒤 다음 명령어로 검증을 실행할 수 있습니다.
-
-```bash
-cd 05_cohort_retention
-
-python tests/verify.py
-
-python tests/mutation_test.py
-```
-
-기본 검증은 Python 표준 라이브러리만 사용합니다.
-
-DuckDB 교차 검증을 실행하려면 추가 의존성을 설치합니다.
-
-```bash
-python -m pip install -r requirements-dev.txt
-
-python tests/duckdb_check.py
-```
-
-공개용 SQL의 실제 Athena 및 Trino 실행과 대용량 성능 검증은 진행하지 않았습니다.
+현재 공개 저장소에는 해당 검증 코드와 실행 명령을 포함하지 않습니다. 공개용 SQL의 실제 Athena 및 Trino 실행과 대용량 성능 검증은 진행하지 않았습니다.
 
 ---
 
@@ -385,8 +355,6 @@ D0 다운로드가 온보딩 콘텐츠 참여 이후 발생했는지 또는 실�
 
 ### Data Quality & Performance
 
-사전 검증은 분석 주차, 콘텐츠 매핑 및 이벤트의 관측 날짜 범위를 확인합니다.
-
 중간 날짜의 로그 누락과 채널별 수집 완전성은 별도 검증이 필요합니다.
 
 공개용 SQL은 분석 과정별 뷰를 연결하는 구조이므로 원천 로그가 반복 조회될 수 있습니다. 실제 대용량 환경에서는 날짜 파티션 필터 및 중간 집계 테이블 활용을 고려할 수 있으나, 성능 개선 효과는 검증하지 않았습니다.
@@ -399,7 +367,6 @@ D0 다운로드가 온보딩 콘텐츠 참여 이후 발생했는지 또는 실�
 05_cohort_retention/
 ├── README.md
 ├── sql/
-├── tests/
 ├── outputs/
 ├── docs/
 └── requirements-dev.txt
@@ -409,13 +376,9 @@ D0 다운로드가 온보딩 콘텐츠 참여 이후 발생했는지 또는 실�
 
 주차별 코호트 선정, 참여군 분류, Range Retention, Activation Rate 및 통합 지표 집계
 
-### Tests
-
-가상 사용자 행동 로그, SQLite 검증, Python 별도 구현 대조, Mutation Testing 및 DuckDB 교차 검증
-
 ### Outputs
 
-가상 로그를 활용한 코호트 요약 및 앱별 다운로드 집계 결과
+가상 로그를 활용한 코호트 요약 결과
 
 ### Documentation
 
