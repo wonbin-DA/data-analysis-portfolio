@@ -1,365 +1,158 @@
--- 04_low_performance_cutoff
--- 매거진형 에디토리얼 Full Engagement 주차별 집계
--- 원본 구조를 유지하되 내부 식별 정보는 공개용 값으로 치환
+/*
+===============================================================================
+Low Performance Cutoff - Full Engagement Extraction
+===============================================================================
+
+Purpose
+- Main / Auxiliary 사용자 행동 로그 통합
+- 사용자 × 일자 × 에디토리얼 단위 행동 집계
+- 주차 × 에디토리얼 단위 Full Engagement 산출
+
+Public Repository Notice
+- 공개용 가상 테이블 및 컬럼명 사용
+- 내부 이벤트 매핑 및 예외 처리 로직은 공개 범위에서 제외
+- 정규화된 행동 로그를 입력으로 가정
+- 실제 프로젝트의 Full Engagement 집계 기준 유지
+
+SQL Dialect: Amazon Athena (Presto / Trino)
+===============================================================================
+*/
 
 WITH params AS (
-SELECT
-    DATE '2026-01-01' AS start_dt, -- 주차 시작일
-    DATE '2026-01-07' AS end_dt,   -- 주차 종료일
-
-    ARRAY[
-        'editorial_001', 'editorial_002', 'editorial_003',
-        'editorial_004', 'editorial_005', 'editorial_006'
-    ] AS componentkey, -- Componentid
-
-    ARRAY[
-        'set_001', 'set_002', 'set_003', 'set_004', 'URL'
-    ] AS setid, -- 1/2Depth Setid
-
-    ARRAY[
-        'excluded_user_001', 'excluded_user_002', 'excluded_user_003'
-    ] AS banned_guid, -- 제외 Guid
-
-    ARRAY['000'] AS country_code -- 공개용 국가 코드
-)
-
-,base_T1 AS (
-SELECT DISTINCT
-      date
-    , mcc
-    , mnc
-    , modelName
-    , screenType
-    , contentType
-    , logName
-    , componentid
-    , promotionType
-    , indexInList
-    , productId
-    , bannerType
-    , bannerLinkedUrl
-    , productSetId
-    , SUBSTR(dateTime, 1, 12) AS datetime
-    , hashedImei
-    , guid
-    , clickType
-    , clientVersion
-    , downloadTryTypeName
-    , paymentStopReasonTypeName
-    , issuccess
-    , utminfo
-    , screenpath
-    , CASE
-        WHEN utminfo LIKE '%channel=editorial_home%' THEN 'editorial_1st'
-        WHEN utminfo LIKE '%channel=editorial_detail%' THEN 'editorial_2nd'
-        ELSE NULL
-      END AS channel
-    , CASE
-        WHEN STRPOS(utminfo, 'componentId=editorial_theme_001') > 0 THEN 'editorial_theme_001'
-        ELSE NULL
-      END AS componentKey
-FROM "AwsDataCatalog"."analytics"."theme_event_log" AS aa
-CROSS JOIN params AS p
-WHERE 1=1
-AND CONTAINS(p.country_code, aa.mcc)
-AND NOT CONTAINS(p.banned_guid, aa.guid)
-AND CAST(date AS DATE) BETWEEN start_dt AND end_dt
-AND logName IN ('download_click', 'free_download_click', 'paid_download_click')
-AND STRPOS(utminfo, 'componentId=editorial_theme_001') > 0
-)
-
-,base_T2 AS (
-SELECT DISTINCT
-      date
-    , mcc
-    , mnc
-    , modelName
-    , screenType
-    , contentType
-    , logName
-    , componentid
-    , promotionType
-    , indexInList
-    , productId
-    , bannerType
-    , bannerLinkedUrl
-    , productSetId
-    , SUBSTR(dateTime, 1, 12) AS datetime
-    , hashedImei
-    , guid
-    , clickType
-    , clientVersion
-    , downloadTryTypeName
-    , paymentStopReasonTypeName
-    , issuccess
-    , utminfo
-    , screenpath
-    , 'editorial_2nd' AS channel
-    , CASE
-        WHEN STRPOS(utminfo, 'componentId=editorial_theme_002') > 0 THEN 'editorial_theme_002'
-        ELSE NULL
-      END AS componentKey
-FROM "AwsDataCatalog"."analytics"."theme_event_log" AS aa
-CROSS JOIN params AS p
-WHERE 1=1
-AND CONTAINS(p.country_code, aa.mcc)
-AND NOT CONTAINS(p.banned_guid, aa.guid)
--- 특정 에디토리얼 예외 기간 구조 유지
-AND CAST(date AS DATE) BETWEEN DATE('2026-01-05') AND DATE('2026-01-07')
-AND logName IN ('download_click', 'free_download_click', 'paid_download_click')
-AND STRPOS(utminfo, 'componentId=editorial_theme_002') > 0
-)
-
-,base_T AS (
-SELECT * FROM base_T1
-UNION ALL
-SELECT * FROM base_T2
-)
-
-,raw_t AS (
-SELECT
-      year_week
-    , date
-    , channel
-    , componentKey
-    , ctr_type
-    , user_id
-FROM (
     SELECT
-          SUBSTRING(CAST(YEAR_OF_WEEK(DATE_ADD('day', -3, CAST(date AS DATE))) AS VARCHAR), 3, 2)
-          || 'Y W'
-          || LPAD(CAST(WEEK(DATE_ADD('day', -3, CAST(date AS DATE))) AS VARCHAR), 2, '0') AS year_week
-        , date
-        , channel
-        , componentKey
-        , 'download' AS ctr_type
-        , CASE
-            WHEN clientVersion >= 300
-                AND screenPath IS NOT NULL
-                AND logName = 'download_click'
-                AND downloadTryTypeName IN ('download', 'redownload', 'update', 'purchase')
-                AND hashedImei IS NOT NULL THEN guid
-
-            WHEN clientVersion < 300
-                AND clientVersion >= 200
-                AND logName = 'download_click'
-                AND downloadTryTypeName IN ('download', 'redownload', 'update', 'purchase')
-                AND hashedImei IS NOT NULL THEN guid
-
-            WHEN clientVersion <= 100
-                AND logName IN ('free_download_click', 'paid_download_click')
-                AND hashedImei IS NOT NULL THEN guid
-            ELSE NULL
-          END AS user_id
-    FROM base_T
-)
-WHERE user_id IS NOT NULL
+        DATE '2026-01-01' AS start_dt,
+        DATE '2026-05-20' AS end_dt,
+        ARRAY['000'] AS country_codes
 )
 
--- Grid Type 조건
-,base_grid AS (
-SELECT DISTINCT
-      date
-    , mcc
-    , mnc
-    , modelName
-    , screenType
-    , contentType
-    , logName
-    , componentid
-    , promotionType
-    , indexInList
-    , productId
-    , bannerType
-    , bannerLinkedUrl
-    , productSetId
-    , SUBSTR(dateTime, 1, 12) AS datetime
-    , hashedImei
-    , guid
-    , clickType
-    , clientVersion
-    , downloadTryTypeName
-    , paymentStopReasonTypeName
-    , issuccess
-    , utminfo
-    , screenpath
-    , 'editorial_2nd' AS channel
-    , CASE
-        WHEN STRPOS(utminfo, 'componentId=editorial_grid_001') > 0 THEN 'editorial_grid_001'
-        ELSE NULL
-      END AS componentKey
-FROM "AwsDataCatalog"."analytics"."theme_event_log" AS aa
-CROSS JOIN params AS p
-WHERE 1=1
-AND CONTAINS(p.country_code, aa.mcc)
-AND NOT CONTAINS(p.banned_guid, aa.guid)
-AND CAST(date AS DATE) BETWEEN start_dt AND end_dt
-AND logName IN (
-    'download_click', 'free_download_click', 'paid_download_click',
-    'product_list_item_click', 'curated_item_click', 'popup_item_click'
-)
-AND contentType IN ('CONTENT_TYPE_A', 'CONTENT_TYPE_B')
-AND STRPOS(utminfo, 'componentId=editorial_grid_001') > 0
-)
-
-,raw_grid AS (
-SELECT *
-FROM base_grid
-WHERE componentid IS NULL
-
-UNION ALL
-
-SELECT *
-FROM base_grid
-WHERE componentid IN ('editorial_grid_001')
-)
-
-,raw_g AS (
-SELECT
-      year_week
-    , date
-    , channel
-    , componentKey
-    , ctr_type
-    , user_id
-FROM (
+-- Main Content Log
+, main_events AS (
     SELECT
-          SUBSTRING(CAST(YEAR_OF_WEEK(DATE_ADD('day', -3, CAST(date AS DATE))) AS VARCHAR), 3, 2)
-          || 'Y W'
-          || LPAD(CAST(WEEK(DATE_ADD('day', -3, CAST(date AS DATE))) AS VARCHAR), 2, '0') AS year_week
-        , date
-        , channel
-        , componentKey
-        , CASE
-            WHEN logName IN ('download_click', 'free_download_click', 'paid_download_click') THEN 'download'
-            WHEN logName IN ('product_list_item_click', 'curated_item_click', 'popup_item_click') THEN 'click'
-            ELSE NULL
-          END AS ctr_type
-        , CASE
-            WHEN clientVersion >= 300
-                AND screenPath IS NOT NULL
-                AND logName = 'download_click'
-                AND downloadTryTypeName IN ('download', 'redownload', 'update', 'purchase')
-                AND hashedImei IS NOT NULL THEN guid
-
-            WHEN clientVersion < 300
-                AND clientVersion >= 200
-                AND logName = 'download_click'
-                AND downloadTryTypeName IN ('download', 'redownload', 'update', 'purchase')
-                AND hashedImei IS NOT NULL THEN guid
-
-            WHEN clientVersion <= 100
-                AND logName IN ('free_download_click', 'paid_download_click')
-                AND hashedImei IS NOT NULL THEN guid
-
-            WHEN clientVersion >= 200
-                AND logName IN ('product_list_item_click', 'curated_item_click', 'popup_item_click')
-                AND screenType IN (
-                    'PRODUCT_LIST_A', 'PRODUCT_LIST_B', 'PRODUCT_LIST_C',
-                    'PRODUCT_LIST_D', 'PRODUCT_LIST_E'
-                ) THEN guid
-            ELSE NULL
-          END AS user_id
-    FROM raw_grid
-)
-WHERE user_id IS NOT NULL
+        CAST(event_date AS DATE) AS event_date,
+        country_code,
+        user_id,
+        content_id,
+        depth,
+        event_type
+    FROM "sample_catalog"."sample_schema"."content_event_log"
 )
 
-,theme_final AS (
-SELECT * FROM raw_g
-UNION ALL
-SELECT * FROM raw_t
+-- Auxiliary Content Log
+, auxiliary_events AS (
+    SELECT
+        CAST(event_date AS DATE) AS event_date,
+        country_code,
+        user_id,
+        content_id,
+        depth,
+        event_type
+    FROM "sample_catalog"."sample_schema"."auxiliary_event_log"
 )
 
-,base_a AS (
+-- 사용자 행동 로그 통합
+, combined_events AS (
+    SELECT * FROM main_events
+
+    UNION ALL
+
+    SELECT * FROM auxiliary_events
+)
+
+-- 분석 대상 및 유효 행동 필터링
+, filtered_events AS (
+    SELECT
+        SUBSTRING(
+            CAST(
+                YEAR_OF_WEEK(
+                    DATE_ADD('day', -3, event_date)
+                ) AS VARCHAR
+            ),
+            3,
+            2
+        )
+        || 'Y W' ||
+        LPAD(
+            CAST(
+                WEEK(DATE_ADD('day', -3, event_date))
+                AS VARCHAR
+            ),
+            2,
+            '0'
+        ) AS year_week,
+
+        event_date,
+        user_id,
+        content_id,
+        depth,
+        event_type
+
+    FROM combined_events AS e
+    CROSS JOIN params AS p
+
+    WHERE event_date BETWEEN p.start_dt AND p.end_dt
+      AND CONTAINS(p.country_codes, e.country_code)
+      AND user_id IS NOT NULL
+      AND content_id IS NOT NULL
+      AND depth IN ('depth_1', 'depth_2')
+      AND event_type IN ('impression', 'click', 'download')
+)
+
+-- 사용자 × 일자 × 에디토리얼 단위 행동 집계
+, aggregated AS (
+    SELECT
+        year_week,
+        event_date,
+        user_id,
+        content_id,
+
+        ARRAY_AGG(DISTINCT event_type)
+            FILTER (WHERE depth = 'depth_1') AS first_events,
+
+        ARRAY_AGG(DISTINCT event_type)
+            FILTER (WHERE depth = 'depth_2') AS second_events
+
+    FROM filtered_events
+
+    GROUP BY 1, 2, 3, 4
+)
+
+-- Full Engagement 조건 적용
+, labeled AS (
+    SELECT
+        year_week,
+        event_date,
+        content_id,
+        user_id,
+
+        CASE
+            WHEN COALESCE(
+                CONTAINS(first_events, 'click'), FALSE
+            )
+            OR COALESCE(
+                CONTAINS(first_events, 'download'), FALSE
+            )
+            OR COALESCE(
+                CONTAINS(second_events, 'click'), FALSE
+            )
+            OR COALESCE(
+                CONTAINS(second_events, 'download'), FALSE
+            )
+            THEN user_id
+        END AS full_engagement_user
+
+    FROM aggregated
+)
+
+-- 주차 × 에디토리얼 단위 고유 참여 사용자 수
 SELECT
-      SUBSTRING(CAST(YEAR_OF_WEEK(DATE_ADD('day', -3, CAST(date AS DATE))) AS VARCHAR), 3, 2)
-      || 'Y W'
-      || LPAD(CAST(WEEK(DATE_ADD('day', -3, CAST(date AS DATE))) AS VARCHAR), 2, '0') AS year_week
-    , date
-    , CASE
-        WHEN set_id IN ('set_001', 'set_002', 'set_003', 'set_004', 'set_005')
-            AND item_pos = 0
-            AND ctr_type = 'download' THEN 'editorial_2nd'
-        WHEN channel IN ('editorial_home') THEN 'editorial_1st'
-        WHEN channel IN ('editorial_detail', 'content_list') THEN 'editorial_2nd'
-        ELSE channel
-      END AS channel
-    , componentid
-    , CASE
-        WHEN ctr_type = 'download'
-            AND buttonstatus IN ('RESUME_MANUAL', 'RESUME_AUTO') THEN 'resume_DL'
-        ELSE ctr_type
-      END AS ctr_type
-    , guid
-FROM "AwsDataCatalog"."analytics"."app_event_log" AS aa
-CROSS JOIN params AS p
-WHERE 1=1
-AND CAST(date AS DATE) BETWEEN start_dt AND end_dt
-AND NOT CONTAINS(p.banned_guid, aa.guid)
-AND CONTAINS(p.componentkey, aa.componentid)
-AND CONTAINS(p.country_code, aa.mcc)
-AND guid IS NOT NULL
-AND channel IN ('editorial_home', 'editorial_detail', 'content_list')
-AND ctr_type IN ('impression', 'click', 'download', 'enter_detail')
-)
+    year_week,
+    content_id,
+    COUNT(DISTINCT full_engagement_user) AS full_engagement
 
-,raw AS (
-SELECT *
-FROM base_a
-WHERE ctr_type NOT IN ('resume_DL')
+FROM labeled
 
-UNION ALL
+WHERE full_engagement_user IS NOT NULL
 
-SELECT *
-FROM theme_final
-)
+GROUP BY 1, 2
 
--- 1Depth / 2Depth 행동 집계
-,aggregated AS (
-SELECT
-      guid
-    , year_week
-    , date
-    , componentid
-    , ARRAY_AGG(DISTINCT ctr_type)
-        FILTER(WHERE channel = 'editorial_1st') AS first_ctrs
-    , ARRAY_AGG(DISTINCT ctr_type)
-        FILTER(WHERE channel = 'editorial_2nd') AS second_ctrs
-FROM raw
-GROUP BY 1,2,3,4
-)
-
--- Engagement 조건 적용
-,labeled_ AS (
-SELECT
-      *
-    , CASE
-        WHEN (CONTAINS(first_ctrs, 'click') OR CONTAINS(first_ctrs, 'download'))
-          OR (CONTAINS(second_ctrs, 'click') OR CONTAINS(second_ctrs, 'download'))
-        THEN guid
-      END AS full_engagement_guid
-    , CASE
-        WHEN CONTAINS(first_ctrs, 'download')
-         AND second_ctrs IS NULL
-        THEN guid
-      END AS first_engagement_guid
-    , CASE
-        WHEN CONTAINS(first_ctrs, 'click')
-         AND (CONTAINS(second_ctrs, 'click') OR CONTAINS(second_ctrs, 'download'))
-        THEN guid
-      END AS second_depth_engagement_guid
-FROM aggregated
-)
-
-SELECT
-      year_week
-    , componentid
-    , COUNT(DISTINCT full_engagement_guid) AS full_cnt
-    , COUNT(DISTINCT first_engagement_guid) AS first_cnt
-    , COUNT(DISTINCT second_depth_engagement_guid) AS second_cnt
-FROM labeled_
-WHERE second_depth_engagement_guid IS NOT NULL
-   OR full_engagement_guid IS NOT NULL
-   OR first_engagement_guid IS NOT NULL
-GROUP BY 1,2;
+ORDER BY 1, 2;
