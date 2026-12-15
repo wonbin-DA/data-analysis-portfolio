@@ -18,12 +18,14 @@ SQL과 Python을 활용한 사용자 행동 분석, A/B Test, KPI 설계, 데이
 
 기존 운영 기준과 신규 기준의 성과 차이를 검증하고 실제 운영 기준 전환 여부를 판단한 프로젝트입니다.
 
-- 한국·브라질 대상 **Cross-over A/B Test** 설계 및 분석
+- 한국과 브라질 대상 **Cross-over A/B Test** 설계 및 분석
 - Click → Download **CVR**을 핵심 지표로 설정
 - Proportion Z-Test 기반 통계 검정 및 Fisher Exact Test 보조 검증
 - 한국 CVR **7.41% → 11.43% (+54%)**
 - 브라질 CVR **15.56% → 26.97% (+73%)**
-- 분석 결과를 기반으로 신규 운영 기준 전환
+- 전시 다운로드 한국 **+70%**, 브라질 **+137%**
+- 고객사 승인 후 신규 운영 기준 정식 채택 및 전 권역 확대 적용
+- 한국과 브라질의 후속 성과 모니터링
 
 ### 🔗 [프로젝트 상세 보기](./01_ab_test/)
 
@@ -45,7 +47,24 @@ SQL과 Python을 활용한 사용자 행동 분석, A/B Test, KPI 설계, 데이
 
 ---
 
-### 03. 🔍 Session Time 이상치 제거 기준 수립 및 시스템 적용
+### 03. 📈 온보딩 사용자 코호트 기반 Retention 및 Activation 분석
+
+`SQL` `Amazon Athena` `Cohort Analysis` `Range Retention` `Activation`
+
+온보딩 콘텐츠 참여 여부에 따른 사용자 재방문 및 초기 활성화 수준을 비교하기 위해 코호트와 사용자 행동 지표를 설계한 프로젝트입니다.
+
+- 12주 Lookback 기반 **Weekly Cohort** 구성 및 사용자별 D0 정의
+- 사용자 행동 로그를 활용한 온보딩 참여군과 미참여군 분류
+- Range Retention 집계 기준 설계 및 **D21까지 관측 구간 확장 제안**
+- 서비스 핵심 행동인 다운로드를 기반으로 **Activation Rate 설계**
+- Athena SQL을 활용한 지표 집계 및 고객사 결과 전달
+- 공개용 SQL 재구현 및 가상 로그 기반 집계 검증
+
+### 🔗 [프로젝트 상세 보기](./05_cohort_retention/)
+
+---
+
+### 04. 🔍 Session Time 이상치 제거 기준 수립 및 시스템 적용
 
 `Python` `EDA` `Data Quality` `Outlier Analysis`
 
@@ -61,7 +80,7 @@ SQL과 Python을 활용한 사용자 행동 분석, A/B Test, KPI 설계, 데이
 
 ---
 
-### 04. 📉 Full Engagement 기반 저성과 Cutoff 후보 도출 및 제안
+### 05. 📉 Full Engagement 기반 저성과 Cutoff 후보 도출 및 제안
 
 `SQL` `Python` `EDA` `Percentile Analysis` `Policy Design`
 
@@ -75,23 +94,6 @@ SQL과 Python을 활용한 사용자 행동 분석, A/B Test, KPI 설계, 데이
 - 동일 에디토리얼의 반복 저성과를 관리하기 위한 **3-Out 운영안 제안**
 
 ### 🔗 [프로젝트 상세 보기](./04_low_performance_cutoff/)
-
----
-
-### 05. 📈 온보딩 사용자 코호트 기반 Retention 및 Activation 분석
-
-`SQL` `Amazon Athena` `Cohort Analysis` `Range Retention` `Activation`
-
-온보딩 콘텐츠 참여 여부에 따른 사용자 재방문 및 초기 활성화 수준을 비교하기 위해 코호트와 사용자 행동 지표를 설계한 프로젝트입니다.
-
-- 12주 Lookback 기반 **Weekly Cohort** 구성 및 사용자별 D0 정의
-- 사용자 행동 로그를 활용한 온보딩 참여군과 미참여군 분류
-- Range Retention 집계 기준 설계 및 **D21까지 관측 구간 확장 제안**
-- 서비스 핵심 행동인 다운로드를 기반으로 **Activation Rate 설계**
-- Athena SQL을 활용한 지표 집계 및 고객사 결과 전달
-- 공개용 SQL 재구현 및 가상 로그 기반 집계 검증
-
-### 🔗 [프로젝트 상세 보기](./05_cohort_retention/)
 
 ---
 
