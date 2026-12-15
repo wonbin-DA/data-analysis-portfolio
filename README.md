@@ -46,8 +46,6 @@ SQL과 Python을 활용한 사용자 행동 분석, A/B Test, KPI 설계, 데이
 
 ---
 
----
-
 ### 03. 🔍 Session Time 이상치 제거 기준 수립 및 시스템 적용
 
 `Python` `EDA` `Data Quality` `Outlier Analysis`
