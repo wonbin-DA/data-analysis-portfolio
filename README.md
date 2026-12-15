@@ -39,8 +39,7 @@ SQL과 Python을 활용한 사용자 행동 분석, A/B Test, KPI 설계, 데이
 - **Full / 1Depth / 2Depth Engagement** 지표 설계
 - 사용자 행동 조합 기반 SQL 집계 로직 구현
 - 고객사 검토 후 **Full Engagement를 해당 탭의 내부 KPI로 채택**
-- 전체 방문자(AU) 대비 Full Engagement 비중 지표 추가
-- Full Engagement 수와 비중, Depth별 지표를 정기 성과 리포트에 반영
+- Full Engagement 및 Depth별 지표를 정기 성과 리포트에 반영
 
 ### 🔗 [프로젝트 상세 보기](./02_engagement_kpi/)
 
