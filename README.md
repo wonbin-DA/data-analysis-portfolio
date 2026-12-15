@@ -29,19 +29,22 @@ SQL과 Python을 활용한 사용자 행동 분석, A/B Test, KPI 설계, 데이
 
 ---
 
-### 02. 📐 Engagement KPI 설계 및 운영 지표화
+### 02. 📐 신규 매거진형 전시 탭 Engagement KPI 설계
 
 `SQL` `Amazon Athena` `KPI Design` `Event Log Analysis`
 
-단순 AU만으로 설명하기 어려운 사용자 참여 수준을 행동 로그 기반 KPI로 설계한 프로젝트입니다.
+신규 매거진형 전시 탭의 특성상 방문자 수(AU)만으로는 에디토리얼에 대한 사용자 반응을 파악하기 어려워, 사용자 행동 기반의 Engagement KPI를 설계한 프로젝트입니다.
 
-- 1Depth / 2Depth 행동 로그를 기반으로 사용자 참여 수준 정의
+- 1Depth / 2Depth 행동 로그를 기반으로 사용자 참여 기준 정의
 - **Full / 1Depth / 2Depth Engagement** 지표 설계
-- Full Engagement를 대표 KPI로 설정
-- 사용자 행동 조합 기반 집계 로직 구현
-- 고객사와 지표 정의를 협의한 뒤 정기 성과 리포트 지표로 반영
+- 사용자 행동 조합 기반 SQL 집계 로직 구현
+- 고객사 검토 후 **Full Engagement를 해당 탭의 내부 KPI로 채택**
+- 전체 방문자(AU) 대비 Full Engagement 비중 지표 추가
+- Full Engagement 수와 비중, Depth별 지표를 정기 성과 리포트에 반영
 
 ### 🔗 [프로젝트 상세 보기](./02_engagement_kpi/)
+
+---
 
 ---
 
